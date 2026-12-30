@@ -1,5 +1,5 @@
 import type { Plugin } from 'prettier';
-import { format } from 'prettier';
+import { format, formatWithCursor } from 'prettier';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import { parsers as htmlParsers } from 'prettier/plugins/html';
 import { parsers as typescriptParsers } from 'prettier/plugins/typescript';
@@ -101,4 +101,44 @@ export function testErrorEach(
 
     await expect(() => format(input, fixedOptions)).rejects.toThrowError();
   });
+}
+
+/**
+ * Checks that the output (and the cursor offset) is the same as Prettier's output when this plugin is removed from the plugins. Use it when no other plugin changes anything, e.g. to check that range formatting gives the same result as Prettier.
+ */
+export function testEquivalenceEach(
+  fixtures: (Omit<Fixture, 'output' | 'options'> & {
+    options?: Fixture['options'] & { cursorOffset?: number };
+  })[],
+  options: PrettierBaseOptions & { parser: string },
+) {
+  test.each(fixtures)('$name', async ({ input, options: fixtureOptions }) => {
+    const fixedOptions = {
+      cursorOffset: -1,
+      ...options,
+      ...(fixtureOptions ?? {}),
+    };
+    const result = await formatWithCursor(input, fixedOptions);
+    const resultWithoutThisPlugin = await formatWithCursor(input, {
+      ...fixedOptions,
+      plugins: (fixedOptions.plugins ?? []).filter((plugin) => plugin !== thisPlugin),
+    });
+
+    expect(result.formatted).toBe(resultWithoutThisPlugin.formatted);
+    expect(result.cursorOffset).toBe(resultWithoutThisPlugin.cursorOffset);
+  });
+}
+
+/**
+ * Returns the range from the first occurrence of `startText` to the end of the first occurrence of `endText` after it.
+ */
+export function getRange(text: string, startText: string, endText: string) {
+  const rangeStart = text.indexOf(startText);
+  const rangeEnd = text.indexOf(endText, rangeStart) + endText.length;
+
+  if (rangeStart === -1 || rangeEnd < endText.length) {
+    throw new Error('The range is not found.');
+  }
+
+  return { rangeStart, rangeEnd };
 }

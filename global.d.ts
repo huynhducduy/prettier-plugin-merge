@@ -42,6 +42,17 @@ declare global {
   type FormattedTextAST = {
     type: 'FormattedText';
     body: string;
+    start?: number;
+    end?: number;
+  };
+
+  /**
+   * The range to format when range formatting.
+   */
+  type FormattingRangeAST = {
+    type: 'FormattingRangeStatement';
+    start: number;
+    end: number;
   };
 }
 
