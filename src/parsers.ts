@@ -26,6 +26,7 @@ async function formatAsCodeblock(text: string, options: ParserOptions, plugins?:
   const formattedCodeblock = await format(`${codeblockStart}${EOL}${text}${EOL}${codeblockEnd}`, {
     ...options,
     plugins: plugins ?? [],
+    rangeStart: 0,
     rangeEnd: Infinity,
     endOfLine: 'lf',
     parser: options.parentParser,
@@ -48,6 +49,7 @@ async function sequentialFormattingAndTryMerging(
   const { originalText } = options;
   const sequentialFormattingOptions = {
     ...options,
+    rangeStart: 0,
     rangeEnd: Infinity,
     endOfLine: 'lf' as const,
     plugins: externalPlugins,
@@ -109,8 +111,12 @@ function transformParser(
 ): Parser {
   const { defaultParser, externalPluginName } = transformOptions;
 
-  // @ts-expect-error: Since the parser handles all the work and just passes the results to the printer, it's okay if `locStart` and `locEnd` are not present.
   return {
+    /**
+     * Prettier calls `locStart` and `locEnd` on the returned AST when range formatting (`rangeStart` or `rangeEnd` is set). The `FormattedText` node has no source location, so these fallbacks are for parsers that don't have a default parser (e.g. `oxc`). Otherwise, it would throw `TypeError: locStart is not a function`.
+     */
+    locStart: () => 0,
+    locEnd: () => 0,
     ...(defaultParser ?? {}),
     parse: async (text: string, options: ParserOptions): Promise<FormattedTextAST> => {
       const plugins = options.plugins.filter((plugin) => typeof plugin !== 'string') as Plugin[];
