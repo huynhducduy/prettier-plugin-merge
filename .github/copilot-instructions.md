@@ -35,6 +35,12 @@ This is a Prettier plugin that solves Prettier's limitation of only applying the
      3. Compute patches via `makePatches()`
      4. Apply accumulated patches via `applyPatches()`
    - Returns the merged text wrapped in a custom AST node: `{ type: 'FormattedText', body: string }`
+   - **Range formatting** (`rangeStart`/`rangeEnd`): Prettier calls `parse` twice, first with the whole text to find the range, then with the range text. In the first call, `formatRangeAndTryMerging()`:
+     1. Finds the range Prettier would format, by running Prettier's range formatting with a probe plugin (the base parser and the hooks of its printer, printing a placeholder)
+     2. Gets Prettier's output for the range without other plugins (the result if no plugin changes anything)
+     3. Runs the merge pipeline on the range text so that it gives the same result as Prettier: nested in `{` blocks at the same indentation (JavaScript parsers), or alone with `printWidth` reduced by the alignment and re-aligned with `getLineKinds()`/`alignLines()`. If neither reproduces Prettier's output, plugins are skipped
+     4. Stores the result on the options object (`RANGE_FORMATTING_CONTEXT`) and returns a `FormattingRangeStatement` node covering the range, so that Prettier finds the same range. The second call returns the stored result as a `FormattedText` node
+     - Parsers without range support in Prettier (e.g. `css`, `html`, `astro`, `svelte`) return the text unchanged
 
 2. **`src/core-parts/index.ts`** — Diff and merge logic:
    - `makePatches(oldStr, newStr)` — uses `diffLines()` to produce `SubstitutePatch[]` (`{ type: 'keep' | 'change', ... }`)
@@ -66,13 +72,14 @@ type Fixture = {
 };
 ```
 
-Each test file passes a `Fixture[]` to one of three helpers from `tests/adaptor.ts`:
+Each test file passes a `Fixture[]` to one of these helpers from `tests/adaptor.ts`:
 
 | Helper | When to use |
 |---|---|
 | `testEach(fixtures)` | Known expected output (`output` field populated) |
 | `testSnapshotEach(fixtures)` | Output not predetermined; also checks idempotency with ≤1 plugin |
 | `testErrorEach(fixtures)` | Fixtures expected to throw |
+| `testEquivalenceEach(fixtures)` | Output (and cursor offset) must equal Prettier's output without this plugin, e.g. range formatting parity |
 
 Tests are organized by parser under `tests/<parser>/` with consistent filenames:
 - `zero-plugin.test.ts` — merge plugin present, no other plugins
